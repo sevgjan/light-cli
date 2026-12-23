@@ -137,9 +137,9 @@ impl Client {
         Ok(resources(&self.get("/third_party_tool_tags")?))
     }
 
-    pub fn create_tool(&self, title: &str, description: &str, repo: &str, tag_ids: &[String]) -> Result<Res> {
+    pub fn create_tool(&self, title: &str, description: &str, repo: &str, tag_ids: &[String], tipping_url: &str) -> Result<Res> {
         let body = json!({"data": {"type": "third_party_tools", "attributes": {
-            "title": title, "description": description, "repo": repo, "tag_ids": tag_ids }}});
+            "title": title, "description": description, "repo": repo, "tag_ids": tag_ids, "tipping_url": tipping_url }}});
         resources(&self.request("POST", "/third_party_tools", Some(body))?)
             .into_iter().next().ok_or_else(|| anyhow!("create returned no tool"))
     }

@@ -28,6 +28,7 @@ In a tool repo (needs `tool/lighttool.toml`, an `origin` remote on GitHub):
 
     lpt check                 # preflight; when signed in, also versionCode vs Light's latest build
     lpt create --tag utilities
+    lpt edit --tipping-url https://ko-fi.com/you   # "" removes it; create takes it too
     lpt images add shot1.png shot2.png
     lpt submit --wait         # preflight, confirm, build, poll
     lpt builds [BUILD_ID]     # list, or one build with its error log
@@ -37,6 +38,8 @@ In a tool repo (needs `tool/lighttool.toml`, an `origin` remote on GitHub):
 Pick a different tool with `--tool <id|title>`; `--json` prints raw API data; `-y` skips prompts.
 
 `submit` refuses when: preflight fails, HEAD isn't the tip of a branch on origin, `versionCode` isn't higher than Light's latest build (versions and successful builds, published or not), or a build is still running. `--force` overrides the first three.
+
+Once a tool is approved, changes made with `edit` need Light's approval again before users see them. `lpt show` says when some are pending.
 
 ## Use with an AI agent
 

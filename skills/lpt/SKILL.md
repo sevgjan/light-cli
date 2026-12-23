@@ -22,7 +22,7 @@ Run it from inside the tool's git repo (it needs `tool/lighttool.toml` and an `o
 2. `lpt check`. Fix every FAIL: LICENSE, `sdkVersion` in `gradle.properties`, clean tracked files, `serverPackage = "com.lightos"`, plain `x.y.z` versionName, and (when signed in to a registered tool) a `versionCode` higher than Light's latest build. Warnings (README sections, older SDK) are worth fixing too. The commit must be pushed to GitHub: Light builds from the repo, not from the working tree.
 3. `lpt tags --json`, then ask the user which tags apply (zero or more).
 4. Agree title and description with the user. Defaults are the `label` in `lighttool.toml` and the first paragraph of the README.
-5. After approval: `lpt -y create --title "..." --description "..." --tag "Name" --tag "Other"`.
+5. After approval: `lpt -y create --title "..." --description "..." --tag "Name" --tag "Other"`. Add `--tipping-url https://...` if the user has a tipping link (Ko-fi, PayPal); never invent one.
 6. Screenshots: at least one is required for approval. Look for a `screenshots/` folder; if there is none, tell the user to capture some (the LP3 simulator or the phone) rather than inventing images. PNG, JPEG or WebP: `lpt images add shot1.png shot2.png` (the order is the display order). Check with `lpt images list`.
 7. After approval of the changelog: `lpt -y submit -m "Initial release" --wait`. It re-runs preflight, refuses if HEAD is not pushed or `versionCode` is not higher than Light's latest build, then polls the build.
 8. Report the result. When the build succeeds the version shows as pending approval; `lpt download` fetches the signed APK for sideload testing.
@@ -30,6 +30,10 @@ Run it from inside the tool's git repo (it needs `tool/lighttool.toml` and an `o
 ## Ship an update
 
 Bump `versionCode` (strictly higher than Light's latest build, even while nothing is published: a resubmission at the same code fails preflight at once with `version_conflict`) and `versionName` in `tool/lighttool.toml`, set `sdkVersion` in `gradle.properties` to the current light-sdk release, commit, **push**, then `lpt check` and `lpt -y submit -m "<changelog>" --wait` after the user approves.
+
+## Change the details
+
+`lpt edit` takes `--title`, `--description`, `--tag` and `--tipping-url` (https, up to 500 characters; `""` removes it) and leaves out whatever you don't pass. It needs no new build. On an approved tool the change waits for Light's approval before users see it; `lpt show` prints a `pending:` line meanwhile.
 
 ## When a build fails
 

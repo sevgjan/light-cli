@@ -49,8 +49,11 @@ enum Cmd {
         /// Tag name (repeatable, see `tags`)
         #[arg(long = "tag")]
         tags: Vec<String>,
+        /// Tipping link shown to users (Ko-fi, PayPal, ...), https only
+        #[arg(long, value_name = "URL", value_parser = tipping_url)]
+        tipping_url: Option<String>,
     },
-    /// Change title, description or tags
+    /// Change title, description, tags or tipping link
     Edit {
         #[arg(long)]
         title: Option<String>,
@@ -58,6 +61,9 @@ enum Cmd {
         description: Option<String>,
         #[arg(long = "tag")]
         tags: Vec<String>,
+        /// Tipping link shown to users (Ko-fi, PayPal, ...), https only; "" removes it
+        #[arg(long, value_name = "URL", value_parser = tipping_url)]
+        tipping_url: Option<String>,
     },
     /// Manage dashboard screenshots
     Images {
@@ -207,8 +213,8 @@ fn run() -> Result<()> {
             Ok(())
         }
         Cmd::Show => show(&c, &cli),
-        Cmd::Create { title, description, tags } => create(&c, &cli, title, description, tags),
-        Cmd::Edit { title, description, tags } => edit(&c, &cli, title, description, tags),
+        Cmd::Create { title, description, tags, tipping_url } => create(&c, &cli, title, description, tags, tipping_url.as_deref().unwrap_or("")),
+        Cmd::Edit { title, description, tags, tipping_url } => edit(&c, &cli, title, description, tags, tipping_url),
         Cmd::Images { cmd } => images(&c, &cli, cmd),
         Cmd::Check | Cmd::Skill { .. } => unreachable!(),
         Cmd::Submit { message, git_ref, wait, force } => submit(&c, &cli, message, git_ref, *wait, *force),
@@ -324,6 +330,11 @@ fn show(c: &Client, cli: &Cli) -> Result<()> {
     println!("repo:    {}", t.or_dash(&["repo"]));
     println!("package: {}", t.or_dash(&["namespace", "package", "package_name"]));
     println!("tags:    {}", t.attrs["tags"].as_array().map(|a| a.iter().map(|x| x.as_str().map(String::from).unwrap_or(x.to_string())).collect::<Vec<_>>().join(", ")).unwrap_or_default());
+    println!("tipping: {}", t.or_dash(&["tipping_url"]));
+    if t.attrs["metadata_pending"] == true {
+        let pending = Res { id: String::new(), attrs: t.attrs["pending_metadata"].clone() };
+        println!("pending: details awaiting Light's approval (tipping link: {})", pending.or_dash(&["tipping_url"]));
+    }
     println!("images:  {}{}", images.len(), if images.is_empty() { "  (at least one is required for approval)" } else { "" });
     println!("\nVersions");
     table(&["ID", "VERSION", "CODE", "STATUS", "CHANGELOG"], versions.iter().map(|v| vec![
@@ -457,7 +468,7 @@ fn pick_tags(c: &Client) -> Result<Vec<String>> {
     }
 }
 
-fn create(c: &Client, cli: &Cli, title: &Option<String>, description: &Option<String>, tags: &[String]) -> Result<()> {
+fn create(c: &Client, cli: &Cli, title: &Option<String>, description: &Option<String>, tags: &[String], tipping: &str) -> Result<()> {
     let p = Project::find()?;
     let m = p.manifest()?;
     let repo = project::https_url(&p.origin().context("no `origin` remote: push the repo to GitHub first")?);
@@ -480,26 +491,46 @@ fn create(c: &Client, cli: &Cli, title: &Option<String>, description: &Option<St
         bail!("{repo} is already registered");
     }
     let ids = if tags.is_empty() && !cli.yes && std::io::stdin().is_terminal() { pick_tags(c)? } else { tag_ids(c, tags)? };
-    println!("Create tool on the Light dashboard:\n  title:       {title}\n  package:     {} (read from the default branch, can't be changed later)\n  repo:        {repo}\n  description: {description}", m.id);
+    println!("Create tool on the Light dashboard:\n  title:       {title}\n  package:     {} (read from the default branch, can't be changed later)\n  repo:        {repo}\n  description: {description}\n  tipping link: {}", m.id, if tipping.is_empty() { "none" } else { tipping });
     if !cli.yes && !confirm("Create it?")? {
         bail!("aborted");
     }
-    let t = c.create_tool(&title, &description, &repo, &ids)?;
+    let t = c.create_tool(&title, &description, &repo, &ids, tipping)?;
     println!("created tool {}. Next: `lpt images add shot.png`, then `lpt submit`", t.id);
     Ok(())
 }
 
-fn edit(c: &Client, cli: &Cli, title: &Option<String>, description: &Option<String>, tags: &[String]) -> Result<()> {
+/// Same rules as the dashboard form. Empty is allowed: it means no link.
+fn tipping_url(s: &str) -> Result<String, String> {
+    let u = s.trim();
+    if u.is_empty() {
+        return Ok(String::new());
+    }
+    if u.chars().count() > 500 {
+        return Err("must be 500 characters or fewer".into());
+    }
+    let https = u.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://"));
+    if !https || u.len() == 8 || u.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("must be an https URL".into());
+    }
+    Ok(u.into())
+}
+
+fn edit(c: &Client, cli: &Cli, title: &Option<String>, description: &Option<String>, tags: &[String], tipping: &Option<String>) -> Result<()> {
     let t = resolve_tool(c, cli)?;
     let mut a = serde_json::Map::new();
     if let Some(x) = title { a.insert("title".into(), json!(x)); }
     if let Some(x) = description { a.insert("description".into(), json!(x)); }
     if !tags.is_empty() { a.insert("tag_ids".into(), json!(tag_ids(c, tags)?)); }
+    if let Some(x) = tipping { a.insert("tipping_url".into(), json!(x)); }
     if a.is_empty() {
-        bail!("nothing to change: pass --title, --description or --tag");
+        bail!("nothing to change: pass --title, --description, --tag or --tipping-url");
     }
     c.update_tool(&t.id, Value::Object(a))?;
     println!("updated");
+    if t.attrs["approved"] == true {
+        println!("this tool is already approved: users see the change once Light approves it");
+    }
     Ok(())
 }
 
@@ -722,4 +753,19 @@ fn confirm(q: &str) -> Result<bool> {
         bail!("not a terminal: pass --yes to confirm");
     }
     Ok(matches!(prompt(&format!("{q} [y/N] "))?.to_lowercase().as_str(), "y" | "yes"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tipping_url;
+
+    #[test]
+    fn tipping_url_rules() {
+        assert_eq!(tipping_url(" https://ko-fi.com/me ").unwrap(), "https://ko-fi.com/me");
+        assert_eq!(tipping_url("").unwrap(), "");
+        for bad in ["http://ko-fi.com/me", "ko-fi.com/me", "https://", "https://a b"] {
+            assert!(tipping_url(bad).is_err(), "{bad}");
+        }
+        assert!(tipping_url(&format!("https://{}", "a".repeat(500))).is_err());
+    }
 }
