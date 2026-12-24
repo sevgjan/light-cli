@@ -58,3 +58,7 @@ The dashboard has no OAuth or API keys, so login is email and password. Only the
 ## License
 
 MIT
+
+---
+
+More tools for the Light Phone III: [lp3.sevgjan.dev](https://lp3.sevgjan.dev)
